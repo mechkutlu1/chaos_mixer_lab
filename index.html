@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Chaotic Mixing Lab — 3D Tumbler and Magnetic Stirrer Simulator</title>
+<meta name="description" content="Interactive 3D simulation of chaotic trajectory mixing: a Turbula 3D tumbler and a position-controlled magnetic stirrer driven by Rössler, Chen, Thomas, Aizawa, Dadras, Sprott-A, Lorenz and Halvorsen attractors, with a live Lacey mixing index.">
+<meta name="theme-color" content="#0E1220">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0E1220; --panel:#151B2E; --panel2:#1A2138; --line:#2A3350;
+  --text:#E8ECF7; --muted:#8A93B0; --faint:#5A6280;
+  --amber:#FFB454; --teal:#45D6C4; --violet:#9D8CFF; --violet-dim:#6C5FD1;
+  --radius:10px;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  background:var(--ink); color:var(--text);
+  font-family:'IBM Plex Sans',system-ui,sans-serif; font-size:14px;
+  overflow:hidden;
+}
+button{font:inherit; color:inherit; background:none; border:none; cursor:pointer}
+
+/* ---------- shell ---------- */
+#app{display:flex; flex-direction:column; height:100%}
+header{
+  display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+  padding:10px 18px; border-bottom:1px solid var(--line); background:var(--panel);
+}
+.wordmark{font-family:'Sora'; font-weight:700; font-size:17px; letter-spacing:.2px; white-space:nowrap}
+.wordmark em{font-style:normal; color:var(--violet)}
+.sub{font-size:11.5px; color:var(--muted); max-width:420px; line-height:1.35}
+.modes{margin-left:auto; display:flex; background:var(--ink); border:1px solid var(--line); border-radius:999px; padding:3px}
+.modes button{
+  padding:7px 16px; border-radius:999px; font-family:'Sora'; font-weight:600; font-size:12.5px; color:var(--muted);
+  transition:background .18s,color .18s;
+}
+.modes button.on{background:var(--violet); color:#0B0E1A}
+
+main{flex:1; display:flex; min-height:0}
+#stage{flex:1; position:relative; min-width:0; display:flex; flex-direction:column}
+#gl{flex:1; position:relative; min-height:0}
+#gl canvas{display:block; width:100%; height:100%; outline:none; touch-action:none}
+
+/* overlay readouts on the 3D view */
+#hud{
+  position:absolute; top:12px; left:14px; display:flex; gap:22px;
+  font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--muted);
+  pointer-events:none; text-shadow:0 1px 3px rgba(0,0,0,.6);
+}
+#hud b{display:block; color:var(--text); font-size:15px; font-weight:500}
+#hud .drv b{color:var(--violet)}
+#legend{
+  position:absolute; top:12px; right:14px; font-size:11.5px; color:var(--muted);
+  display:flex; gap:14px; pointer-events:none; text-shadow:0 1px 3px rgba(0,0,0,.6);
+}
+.dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px}
+.dot.a{background:var(--amber)} .dot.b{background:var(--teal)}
+#hint{position:absolute; bottom:10px; right:14px; font-size:11px; color:var(--faint); pointer-events:none}
+
+/* figure caption strip */
+#caption{
+  border-top:1px solid var(--line); background:var(--panel);
+  padding:9px 18px; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--muted); line-height:1.5;
+}
+#caption b{color:var(--text); font-weight:500}
+
+/* ---------- control rail ---------- */
+aside{
+  width:312px; flex-shrink:0; border-left:1px solid var(--line); background:var(--panel);
+  overflow-y:auto; padding:16px 16px 26px;
+}
+aside h2{
+  font-family:'Sora'; font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--faint); margin:18px 0 9px;
+}
+aside h2:first-child{margin-top:0}
+
+.syslist{display:grid; grid-template-columns:1fr 1fr; gap:7px}
+.syslist button{
+  padding:8px 6px; border:1px solid var(--line); border-radius:8px; background:var(--panel2);
+  font-family:'Sora'; font-weight:600; font-size:12px; color:var(--muted); transition:all .15s;
+}
+.syslist button:hover{border-color:var(--violet-dim); color:var(--text)}
+.syslist button.on{background:var(--violet); border-color:var(--violet); color:#0B0E1A}
+.syslist button.base.on{background:var(--faint); border-color:var(--faint); color:#0B0E1A}
+
+.eq{
+  margin-top:8px; padding:9px 11px; background:var(--ink); border:1px solid var(--line); border-radius:8px;
+  font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--muted); line-height:1.65; white-space:pre;
+  overflow-x:auto;
+}
+
+.slider{margin-bottom:13px}
+.slider label{display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:5px}
+.slider label output{font-family:'IBM Plex Mono',monospace; color:var(--text)}
+input[type=range]{
+  width:100%; appearance:none; height:4px; border-radius:2px; background:var(--line); outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  appearance:none; width:15px; height:15px; border-radius:50%; background:var(--violet);
+  border:2px solid var(--ink); box-shadow:0 0 0 1px var(--violet);
+}
+input[type=range]::-moz-range-thumb{
+  width:13px; height:13px; border-radius:50%; background:var(--violet); border:2px solid var(--ink);
+}
+
+/* the attractor engine — signature panel */
+#engine{
+  border:1px solid var(--violet-dim); border-radius:var(--radius); background:var(--ink);
+  padding:10px 11px; position:relative;
+}
+#engine .tag{
+  position:absolute; top:-8px; left:10px; background:var(--panel); padding:0 7px;
+  font-family:'Sora'; font-size:10px; font-weight:600; letter-spacing:.12em; color:var(--violet); text-transform:uppercase;
+}
+#attractor{width:100%; height:138px; display:block; border-radius:6px}
+#engine .feed{
+  display:flex; align-items:center; gap:8px; margin-top:8px;
+  font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--muted);
+}
+#engine .feed .pulse{flex:1; height:2px; background:linear-gradient(90deg,var(--violet),transparent); opacity:.7}
+#engine .feed b{color:var(--violet); font-weight:500}
+
+/* mixing index */
+#mix{
+  border:1px solid var(--line); border-radius:var(--radius); background:var(--panel2); padding:11px 12px;
+}
+#mix .big{display:flex; align-items:baseline; gap:8px}
+#mix .big b{font-family:'IBM Plex Mono',monospace; font-size:30px; font-weight:500; color:var(--text)}
+#mix .big span{font-size:11px; color:var(--muted)}
+#spark{width:100%; height:64px; display:block; margin-top:7px}
+#mix .note{font-size:10.5px; color:var(--faint); margin-top:6px; line-height:1.4}
+
+.actions{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px}
+.actions button{
+  padding:9px 6px; border-radius:8px; border:1px solid var(--line); background:var(--panel2);
+  font-family:'Sora'; font-weight:600; font-size:12px; transition:all .15s;
+}
+.actions button:hover{border-color:var(--violet-dim)}
+.actions #runBtn{background:var(--violet); border-color:var(--violet); color:#0B0E1A}
+.actions #runBtn.paused{background:var(--panel2); color:var(--text); border-color:var(--line)}
+.actions #snapBtn{grid-column:1/-1}
+
+footer-note{display:block; margin-top:18px; font-size:10.5px; color:var(--faint); line-height:1.5}
+
+@media (max-width:860px){
+  body{overflow:auto}
+  #app{height:auto; min-height:100%}
+  main{flex-direction:column}
+  #gl{height:52vh}
+  aside{width:100%; border-left:none; border-top:1px solid var(--line)}
+  .modes{margin-left:0}
+  .sub{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .modes button,.syslist button,.actions button{transition:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="wordmark">Chaotic Mixing <em>Lab</em></div>
+    <div class="sub">3D particle-scale simulation of binary mixing under chaotic trajectory control. Turbula 3D tumbler and magnetic-stirrer mixing studies.</div>
+    <div class="modes" role="tablist" aria-label="Mixer type">
+      <button id="tabTumbler" class="on" role="tab" aria-selected="true">Turbula 3D tumbler</button>
+      <button id="tabStirrer" role="tab" aria-selected="false">Magnetic stirrer</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="stage">
+      <div id="gl">
+        <div id="hud">
+          <div class="drv"><span id="drvLabel">Drum speed ω</span><b id="drvVal">0.00</b></div>
+          <div><span>Sim time</span><b id="timeVal">0.0 s</b></div>
+          <div><span>Particles</span><b id="npVal">420</b></div>
+        </div>
+        <div id="legend">
+          <span><span class="dot a"></span>Species A</span>
+          <span><span class="dot b"></span>Species B</span>
+        </div>
+        <div id="hint">drag to orbit · scroll to zoom</div>
+      </div>
+      <div id="caption"><b>Fig. 1.</b> <span id="capText"></span></div>
+    </div>
+
+    <aside>
+      <h2>Chaotic drive</h2>
+      <div class="syslist" id="sysList"></div>
+      <div class="eq" id="eqBox"></div>
+
+      <div id="vesselSec">
+        <h2>Tumbler vessel</h2>
+        <div class="syslist">
+          <button id="vesselCone">Double-cone · fixed axis</button>
+          <button id="vesselTurb" class="on">Turbula · 3D inversion</button>
+        </div>
+      </div>
+
+      <h2>Attractor engine</h2>
+      <div id="engine">
+        <span class="tag">Live state</span>
+        <canvas id="attractor" width="560" height="276"></canvas>
+        <div class="feed"><span>state → drive</span><span class="pulse"></span><b id="feedVal">u = 0.00</b></div>
+      </div>
+
+      <h2>Parameters</h2>
+      <div class="slider">
+        <label>Drive gain <output id="gainOut">1.00</output></label>
+        <input type="range" id="gain" min="0.2" max="2" step="0.05" value="1">
+      </div>
+      <div class="slider">
+        <label>Chaos rate <output id="rateOut">1.0×</output></label>
+        <input type="range" id="rate" min="0.5" max="3" step="0.1" value="1">
+      </div>
+      <div class="slider">
+        <label>Particles <output id="npOut">420</output></label>
+        <input type="range" id="np" min="200" max="800" step="20" value="420">
+      </div>
+
+      <h2>Mixing quality</h2>
+      <div id="mix">
+        <div class="big"><b id="laceyVal">0.000</b><span>Lacey index M<br>0 = segregated · 1 = random-mixed</span></div>
+        <canvas id="spark" width="560" height="128"></canvas>
+        <div class="note">M = (σ₀² − σ²) / (σ₀² − σᵣ²), computed over an Eulerian grid of occupied cells, updated every 0.5 s of simulated time.</div>
+      </div>
+
+      <div class="actions">
+        <button id="runBtn">Pause</button>
+        <button id="resetBtn">Reset mixture</button>
+        <button id="snapBtn">Save viewport snapshot (PNG)</button>
+      </div>
+
+      <footer-note>
+        Baseline compares against constant-speed rotation (tumbler) or a fixed, centred stir bar (stirrer).
+        Stirrer mode reproduces the relative kinematics of a beaker repositioned on a Cartesian gantry: the crosshair
+        beneath the vessel traces the commanded (x, y) chaotic set-point.
+      </footer-note>
+    </aside>
+  </main>
+</div>
+
+<script src="./js/three.min.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   Chaotic Mixing Lab — single-file simulation app
+   Modes:   double-cone tumbler (chaotic speed control)
+            magnetic stirrer (chaotic position control, Rankine vortex)
+   Drives:  Rössler, Chen, Thomas, Aizawa, Dadras, Sprott-A, Lorenz, Halvorsen, constant baseline
+   Metric:  Lacey mixing index over an Eulerian grid
+   ===================================================================== */
+
+/* ---------------- chaotic systems ---------------- */
+const SYSTEMS = {
+  rossler: {
+    name:'Rössler', dt:0.02, steps:2, s0:[1,1,1],
+    eq:'ẋ = −y − z\nẏ = x + 0.2y\nż = 0.2 + z(x − 5.7)',
+    f:(s)=>[-s[1]-s[2], s[0]+0.2*s[1], 0.2+s[2]*(s[0]-5.7)]
+  },
+  chen: {
+    name:'Chen', dt:0.002, steps:16, s0:[-3,2,20],
+    eq:'ẋ = 35(y − x)\nẏ = −7x − xz + 28y\nż = xy − 3z',
+    f:(s)=>[35*(s[1]-s[0]), -7*s[0]-s[0]*s[2]+28*s[1], s[0]*s[1]-3*s[2]]
+  },
+  thomas: {
+    name:'Thomas', dt:0.05, steps:3, s0:[1.1,1.1,-0.01],
+    eq:'ẋ = sin y − 0.2082x\nẏ = sin z − 0.2082y\nż = sin x − 0.2082z',
+    f:(s)=>[Math.sin(s[1])-0.208186*s[0], Math.sin(s[2])-0.208186*s[1], Math.sin(s[0])-0.208186*s[2]]
+  },
+  aizawa: {
+    name:'Aizawa', dt:0.01, steps:6, s0:[0.1,0,0],
+    eq:'ẋ = (z−0.7)x − 3.5y\nẏ = 3.5x + (z−0.7)y\nż = 0.6 + 0.95z − z³/3\n    − (x²+y²)(1+0.25z)\n    + 0.1zx³',
+    f:(s)=>{
+      const [x,y,z]=s;
+      return [(z-0.7)*x-3.5*y, 3.5*x+(z-0.7)*y,
+              0.6+0.95*z-(z*z*z)/3-(x*x+y*y)*(1+0.25*z)+0.1*z*x*x*x];
+    }
+  },
+  dadras: {
+    name:'Dadras', dt:0.005, steps:8, s0:[1.1,2.1,-2],
+    eq:'ẋ = y − 3x + 2.7yz\nẏ = 1.7y − xz + z\nż = 2xy − 9z',
+    f:(s)=>[s[1]-3*s[0]+2.7*s[1]*s[2], 1.7*s[1]-s[0]*s[2]+s[2], 2*s[0]*s[1]-9*s[2]]
+  },
+  sprottA: {
+    name:'Sprott-A', dt:0.02, steps:2, s0:[0.5,0.5,0.5],
+    eq:'ẋ = y\nẏ = −x + yz\nż = 1 − y²',
+    f:(s)=>[s[1], -s[0]+s[1]*s[2], 1-s[1]*s[1]]
+  },
+  lorenz: {
+    name:'Lorenz', dt:0.005, steps:8, s0:[1,1,1],
+    eq:'ẋ = 10(y − x)\nẏ = x(28 − z) − y\nż = xy − 8z/3',
+    f:(s)=>[10*(s[1]-s[0]), s[0]*(28-s[2])-s[1], s[0]*s[1]-(8/3)*s[2]]
+  },
+  halvorsen: {
+    name:'Halvorsen', dt:0.004, steps:6, s0:[-1.5,-1.5,-1.5],
+    eq:'ẋ = −1.89x − 4y − 4z − y²\nẏ = −1.89y − 4z − 4x − z²\nż = −1.89z − 4x − 4y − x²',
+    f:(s)=>{
+      const [x,y,z]=s;
+      return [-1.89*x - 4*y - 4*z - y*y,
+              -1.89*y - 4*z - 4*x - z*z,
+              -1.89*z - 4*x - 4*y - x*x];
+    }
+  },
+  constant: {
+    name:'Baseline', dt:0.02, steps:2, s0:[0,0,0], base:true,
+    eq:'Conventional drive:\nω = ω₀   (tumbler)\np = (0,0) (stirrer)',
+    f:null
+  }
+};
+
+function rk4(f, s, h){
+  const k1=f(s);
+  const k2=f([s[0]+.5*h*k1[0], s[1]+.5*h*k1[1], s[2]+.5*h*k1[2]]);
+  const k3=f([s[0]+.5*h*k2[0], s[1]+.5*h*k2[1], s[2]+.5*h*k2[2]]);
+  const k4=f([s[0]+h*k3[0], s[1]+h*k3[1], s[2]+h*k3[2]]);
+  return [
+    s[0]+h/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1]+h/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2]+h/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+
+/* burn in each system once to learn its attractor bounds for normalisation */
+for (const key in SYSTEMS){
+  const S = SYSTEMS[key];
+  if (!S.f){ S.min=[-1,-1,-1]; S.max=[1,1,1]; continue; }
+  let s = S.s0.slice();
+  for (let i=0;i<4000;i++) s = rk4(S.f, s, S.dt);
+  const mn=[1e9,1e9,1e9], mx=[-1e9,-1e9,-1e9];
+  for (let i=0;i<8000;i++){
+    s = rk4(S.f, s, S.dt);
+    for (let j=0;j<3;j++){ if(s[j]<mn[j])mn[j]=s[j]; if(s[j]>mx[j])mx[j]=s[j]; }
+  }
+  S.min=mn; S.max=mx; S.warm=s.slice();
+}
+
+/* live drive object */
+const drive = {
+  key:'rossler', s:null, trail:[],
+  reset(key){
+    this.key = key;
+    const S = SYSTEMS[key];
+    this.s = S.f ? S.warm.slice() : [0,0,0];
+    this.trail.length = 0;
+  },
+  step(rate){
+    const S = SYSTEMS[this.key];
+    if (!S.f){ this.trail.push([Math.cos(simTime*2)*0.8, Math.sin(simTime*2)*0.8]); if(this.trail.length>600)this.trail.shift(); return; }
+    const n = Math.max(1, Math.round(S.steps*rate));
+    for (let i=0;i<n;i++) this.s = rk4(S.f, this.s, S.dt);
+    this.trail.push([this.u(0), this.u(1)]);
+    if (this.trail.length>600) this.trail.shift();
+  },
+  u(i){ // normalised state component in [-1, 1]
+    const S = SYSTEMS[this.key];
+    if (!S.f) return i===0 ? 1 : 0;
+    return 2*(this.s[i]-S.min[i])/(S.max[i]-S.min[i]) - 1;
+  }
+};
+
+/* ---------------- three.js scene ---------------- */
+const glHost = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+glHost.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0E1220);
+scene.fog = new THREE.Fog(0x0E1220, 6, 14);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
+const orbit = {theta:0.7, phi:1.15, dist:4.3, target:new THREE.Vector3(0,0.15,0)};
+function applyCam(){
+  const {theta,phi,dist,target}=orbit;
+  camera.position.set(
+    target.x + dist*Math.sin(phi)*Math.sin(theta),
+    target.y + dist*Math.cos(phi),
+    target.z + dist*Math.sin(phi)*Math.cos(theta)
+  );
+  camera.lookAt(target);
+}
+scene.add(new THREE.HemisphereLight(0xbfd0ff, 0x131627, 0.85));
+const key1 = new THREE.DirectionalLight(0xffffff, 0.9); key1.position.set(3,5,2); scene.add(key1);
+const key2 = new THREE.DirectionalLight(0x9d8cff, 0.25); key2.position.set(-4,2,-3); scene.add(key2);
+
+/* ground grid, faint */
+const grid = new THREE.GridHelper(8, 24, 0x2A3350, 0x1A2138);
+grid.position.y = -1.05; scene.add(grid);
+
+const COL_A = new THREE.Color(0xFFB454), COL_B = new THREE.Color(0x45D6C4);
+
+/* ============== TUMBLER MODE ============== */
+const T = {
+  style:'turbula',
+  // fixed-axis double-cone
+  Rmax:0.75, Rend:0.20, c:0.34, L:1.05, pr:0.045,
+  group:null, coneAsm:null, drum:null, theta:0, omega:0,
+  // Turbula-type 3D tumbler (cylindrical vessel, dual-axis inversion)
+  Rc:0.52, Lc:0.62, beta0:0.9,
+  turbAsm:null, tvessel:null, alpha:0, beta:0, pw:[0,0,0],
+  qTot:new THREE.Quaternion(), qA:new THREE.Quaternion(), qB:new THREE.Quaternion(),
+  N:420, pos:null, vel:null, half:0,
+  meshA:null, meshB:null
+};
+const AXIS_X = new THREE.Vector3(1,0,0), AXIS_Z = new THREE.Vector3(0,0,1);
+T.Rprime = (T.Rend-T.Rmax)/(T.L-T.c);
+
+function drumRadiusAt(x){
+  const ax = Math.abs(x);
+  if (ax <= T.c) return T.Rmax;
+  return T.Rmax + (T.Rend-T.Rmax)*(ax-T.c)/(T.L-T.c);
+}
+
+function buildTumbler(){
+  T.group = new THREE.Group();
+
+  /* ---- assembly 1: fixed-axis (static) double-cone tumbler ---- */
+  T.coneAsm = new THREE.Group();
+  // lathe profile along +Y, later rotated so the drum axis lies on world X
+  const pts=[];
+  pts.push(new THREE.Vector2(0.02,-T.L));
+  pts.push(new THREE.Vector2(T.Rend,-T.L));
+  pts.push(new THREE.Vector2(T.Rmax,-T.c));
+  pts.push(new THREE.Vector2(T.Rmax, T.c));
+  pts.push(new THREE.Vector2(T.Rend, T.L));
+  pts.push(new THREE.Vector2(0.02, T.L));
+  const geo = new THREE.LatheGeometry(pts, 48);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color:0x9AA7CE, metalness:0.1, roughness:0.35,
+    transparent:true, opacity:0.13, side:THREE.DoubleSide, depthWrite:false
+  });
+  T.drum = new THREE.Mesh(geo, mat);
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(geo, 24),
+    new THREE.LineBasicMaterial({color:0x3A4570, transparent:true, opacity:0.7})
+  );
+  T.drum.add(edges);
+
+  // seam stripe so rotation is visible
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 2*T.c*0.98, 0.02),
+    new THREE.MeshBasicMaterial({color:0x9D8CFF})
+  );
+  stripe.position.set(T.Rmax*0.995, 0, 0);
+  T.drum.add(stripe);
+
+  const holder = new THREE.Group();      // aligns lathe +Y with world +X (Rz(−90°))
+  holder.rotation.z = -Math.PI/2;
+  holder.add(T.drum);
+  T.coneAsm.add(holder);
+
+  // trunnion stands
+  const standMat = new THREE.MeshStandardMaterial({color:0x232B48, roughness:0.8});
+  for (const sx of [-1,1]){
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.16), standMat);
+    post.position.set(sx*(T.L+0.16), -0.55, 0); T.coneAsm.add(post);
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.34,12), standMat);
+    axle.rotation.z = Math.PI/2; axle.position.set(sx*(T.L+0.05), 0, 0); T.coneAsm.add(axle);
+  }
+  T.group.add(T.coneAsm);
+
+  /* ---- assembly 2: Turbula-type 3D tumbler (cylindrical vessel,
+          dual-axis inversion via multi-revolute-joint kinematics) ---- */
+  T.turbAsm = new THREE.Group();
+  T.tvessel = new THREE.Group();
+  const cylGeo = new THREE.CylinderGeometry(T.Rc, T.Rc, 2*T.Lc, 36);
+  const cyl = new THREE.Mesh(cylGeo, new THREE.MeshPhysicalMaterial({
+    color:0x9AA7CE, metalness:0.1, roughness:0.35,
+    transparent:true, opacity:0.13, side:THREE.DoubleSide, depthWrite:false
+  }));
+  cyl.rotation.z = Math.PI/2;              // vessel axis along body X
+  const cylEdges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(cylGeo, 30),
+    new THREE.LineBasicMaterial({color:0x3A4570, transparent:true, opacity:0.7})
+  );
+  cyl.add(cylEdges);
+  T.tvessel.add(cyl);
+  // axial stripe + coloured end rings so the 3D inversion is readable
+  const tStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(2*T.Lc*0.92, 0.02, 0.02),
+    new THREE.MeshBasicMaterial({color:0x9D8CFF})
+  );
+  tStripe.position.set(0, T.Rc*0.995, 0);
+  T.tvessel.add(tStripe);
+  for (const [sx,col] of [[1,0xFFB454],[-1,0x45D6C4]]){
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(T.Rc*0.86, 0.018, 8, 32),
+      new THREE.MeshStandardMaterial({color:col, roughness:0.5}));
+    ring.rotation.y = Math.PI/2; ring.position.x = sx*T.Lc;
+    T.tvessel.add(ring);
+  }
+  // clamp yoke stubs on the vessel (revolute joint hint)
+  for (const sx of [-1,1]){
+    const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.24,10),
+      new THREE.MeshStandardMaterial({color:0x232B48, roughness:0.8}));
+    stub.rotation.z = Math.PI/2; stub.position.x = sx*(T.Lc+0.11);
+    T.tvessel.add(stub);
+  }
+  T.turbAsm.add(T.tvessel);
+  // frame posts
+  for (const sx of [-1,1]){
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.16), standMat);
+    post.position.set(sx*(T.Lc+0.55), -0.55, 0); T.turbAsm.add(post);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.1), standMat);
+    arm.position.set(sx*(T.Lc+0.38), 0, 0); T.turbAsm.add(arm);
+  }
+  T.turbAsm.visible = true;
+  T.coneAsm.visible = false;
+  T.group.add(T.turbAsm);
+
+  scene.add(T.group);
+}
+
+function initTumblerParticles(N){
+  T.N = N; T.half = N>>1;
+  T.pos = new Float32Array(N*3);
+  T.vel = new Float32Array(N*3);
+  const turb = T.style==='turbula';
+  for (let i=0;i<N;i++){
+    const speciesA = i < T.half;
+    // side-by-side axial loading: A on the left half, B on the right
+    let x,y,z,ok=false;
+    while(!ok){
+      const Lax = turb ? T.Lc : T.L;
+      x = (speciesA ? -1 : 1) * (0.06 + Math.random()*(Lax*0.78));
+      const Rw = (turb ? T.Rc : drumRadiusAt(x)) - T.pr - 0.01;
+      const r = Math.sqrt(Math.random())*Rw;
+      const a = Math.random()*Math.PI*2;
+      y = r*Math.cos(a)*0.6 - (Rw-r)*0.25; // bias to lower half
+      z = r*Math.sin(a);
+      ok = Math.hypot(y,z) < Rw;
+    }
+    T.pos[i*3]=x; T.pos[i*3+1]=y; T.pos[i*3+2]=z;
+    T.vel[i*3]=0; T.vel[i*3+1]=0; T.vel[i*3+2]=0;
+  }
+  rebuildInstances('tumbler');
+}
+
+/* shared instanced meshes */
+const dummy = new THREE.Object3D();
+function rebuildInstances(mode){
+  for (const m of ['meshA','meshB']){
+    const o = mode==='tumbler' ? T : ST;
+    if (o[m]){ scene.remove(o[m]); o[m].geometry.dispose(); o[m].material.dispose(); o[m]=null; }
+  }
+  const o = mode==='tumbler' ? T : ST;
+  const r = mode==='tumbler' ? T.pr*0.94 : 0.021;
+  const geo = new THREE.SphereGeometry(r, 10, 8);
+  o.meshA = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({color:COL_A, roughness:0.5}), o.half);
+  o.meshB = new THREE.InstancedMesh(geo.clone(), new THREE.MeshStandardMaterial({color:COL_B, roughness:0.5}), o.N-o.half);
+  scene.add(o.meshA); scene.add(o.meshB);
+}
+
+const tmpV = new THREE.Vector3();
+function pushInstances(o){
+  const rot = (o===T && T.style==='turbula') ? T.qTot : null;
+  for (let i=0;i<o.N;i++){
+    tmpV.set(o.pos[i*3], o.pos[i*3+1], o.pos[i*3+2]);
+    if (rot) tmpV.applyQuaternion(rot);
+    dummy.position.copy(tmpV);
+    dummy.updateMatrix();
+    if (i<o.half) o.meshA.setMatrixAt(i, dummy.matrix);
+    else o.meshB.setMatrixAt(i-o.half, dummy.matrix);
+  }
+  o.meshA.instanceMatrix.needsUpdate = true;
+  o.meshB.instanceMatrix.needsUpdate = true;
+}
+
+/* spatial hash for particle contacts */
+const hash = new Map();
+function contactPass(o, pr){
+  hash.clear();
+  const cell = pr*2.05, inv = 1/cell;
+  for (let i=0;i<o.N;i++){
+    const k = (Math.floor(o.pos[i*3]*inv)+512) + 1024*((Math.floor(o.pos[i*3+1]*inv)+512) + 1024*(Math.floor(o.pos[i*3+2]*inv)+512));
+    let arr = hash.get(k); if(!arr){arr=[];hash.set(k,arr);} arr.push(i);
+  }
+  const d = pr*2, d2=d*d;
+  for (let i=0;i<o.N;i++){
+    const xi=o.pos[i*3], yi=o.pos[i*3+1], zi=o.pos[i*3+2];
+    const cx=Math.floor(xi*inv)+512, cy=Math.floor(yi*inv)+512, cz=Math.floor(zi*inv)+512;
+    for (let ax=-1;ax<=1;ax++)for(let ay=-1;ay<=1;ay++)for(let az=-1;az<=1;az++){
+      const arr = hash.get((cx+ax)+1024*((cy+ay)+1024*(cz+az)));
+      if(!arr) continue;
+      for (const j of arr){
+        if (j<=i) continue;
+        const dx=o.pos[j*3]-xi, dy=o.pos[j*3+1]-yi, dz=o.pos[j*3+2]-zi;
+        const dd=dx*dx+dy*dy+dz*dz;
+        if (dd<d2 && dd>1e-9){
+          const dist=Math.sqrt(dd), overlap=0.5*(d-dist), inv2=1/dist;
+          const nx=dx*inv2, ny=dy*inv2, nz=dz*inv2;
+          o.pos[i*3]-=nx*overlap; o.pos[i*3+1]-=ny*overlap; o.pos[i*3+2]-=nz*overlap;
+          o.pos[j*3]+=nx*overlap; o.pos[j*3+1]+=ny*overlap; o.pos[j*3+2]+=nz*overlap;
+          const rvx=o.vel[j*3]-o.vel[i*3], rvy=o.vel[j*3+1]-o.vel[i*3+1], rvz=o.vel[j*3+2]-o.vel[i*3+2];
+          const vn=rvx*nx+rvy*ny+rvz*nz;
+          if (vn<0){
+            const imp=0.5*vn*0.8;
+            o.vel[i*3]+=nx*imp; o.vel[i*3+1]+=ny*imp; o.vel[i*3+2]+=nz*imp;
+            o.vel[j*3]-=nx*imp; o.vel[j*3+1]-=ny*imp; o.vel[j*3+2]-=nz*imp;
+          }
+        }
+      }
+    }
+  }
+}
+
+function stepTumbler(dt){
+  if (T.style==='turbula') stepTurbula(dt); else stepCone(dt);
+}
+
+/* Turbula-type 3D tumbler: particles simulated in the vessel body frame.
+   Orientation R(t) = Rz(β)·Rx(α) with α̇ = ω(t) (chaotic drive) and inversion
+   wobble β = β₀·sin 2α, approximating the multi-revolute-joint kinematics.
+   Non-inertial frame handled with gravity rotation + centrifugal, Euler and
+   Coriolis pseudo-forces (scaled for the toy length/gravity units). */
+function stepTurbula(dt){
+  const g = 3.2, e = 0.18, muT = 0.07, kIn = 1.0;
+  T.alpha += T.omega*dt;
+  const a = T.alpha, ad = T.omega;
+  const b  = T.beta0*Math.sin(2*a);
+  const bd = 2*T.beta0*Math.cos(2*a)*ad;
+  T.beta = b;
+
+  // body-frame angular velocity ω = (α̇, β̇ sinα, β̇ cosα) and its rate
+  const wx=ad, wy=bd*Math.sin(a), wz=bd*Math.cos(a);
+  let dwx=(wx-T.pw[0])/dt, dwy=(wy-T.pw[1])/dt, dwz=(wz-T.pw[2])/dt;
+  const dwm=Math.hypot(dwx,dwy,dwz);
+  if (dwm>160){ const s=160/dwm; dwx*=s; dwy*=s; dwz*=s; }
+  T.pw[0]=wx; T.pw[1]=wy; T.pw[2]=wz;
+
+  // gravity in body frame: Rᵀ·(0,−g,0)
+  const gx=-g*Math.sin(b), gy=-g*Math.cos(b)*Math.cos(a), gz=g*Math.cos(b)*Math.sin(a);
+
+  const xl=T.Lc-T.pr, Rw=T.Rc-T.pr;
+  for (let i=0;i<T.N;i++){
+    const x=T.pos[i*3], y=T.pos[i*3+1], z=T.pos[i*3+2];
+    const vx=T.vel[i*3], vy=T.vel[i*3+1], vz=T.vel[i*3+2];
+    // centrifugal −ω×(ω×r)
+    const ux=wy*z-wz*y, uy=wz*x-wx*z, uz=wx*y-wy*x;
+    const cfx=-(wy*uz-wz*uy), cfy=-(wz*ux-wx*uz), cfz=-(wx*uy-wy*ux);
+    // Euler −ω̇×r
+    const eux=-(dwy*z-dwz*y), euy=-(dwz*x-dwx*z), euz=-(dwx*y-dwy*x);
+    // Coriolis −2ω×v
+    const cox=-2*(wy*vz-wz*vy), coy=-2*(wz*vx-wx*vz), coz=-2*(wx*vy-wy*vx);
+
+    T.vel[i*3]   = (vx + (gx + kIn*(cfx+eux+cox))*dt)*0.999;
+    T.vel[i*3+1] = (vy + (gy + kIn*(cfy+euy+coy))*dt)*0.999;
+    T.vel[i*3+2] = (vz + (gz + kIn*(cfz+euz+coz))*dt)*0.999;
+
+    let nx=x+T.vel[i*3]*dt, ny=y+T.vel[i*3+1]*dt, nz=z+T.vel[i*3+2]*dt;
+
+    // end caps (static walls in the body frame)
+    if (nx> xl){ nx= xl; if(T.vel[i*3]>0) T.vel[i*3]*=-e; T.vel[i*3+1]*=(1-muT*0.5); T.vel[i*3+2]*=(1-muT*0.5); }
+    if (nx<-xl){ nx=-xl; if(T.vel[i*3]<0) T.vel[i*3]*=-e; T.vel[i*3+1]*=(1-muT*0.5); T.vel[i*3+2]*=(1-muT*0.5); }
+    // lateral cylinder wall
+    const r=Math.hypot(ny,nz);
+    if (r>Rw && r>1e-6){
+      const iny=-ny/r, inz=-nz/r;             // inward normal (y,z)
+      const pen=r-Rw; ny+=iny*pen; nz+=inz*pen;
+      const vn=T.vel[i*3+1]*iny+T.vel[i*3+2]*inz;
+      if (vn<0){
+        T.vel[i*3+1]-=(1+e)*vn*iny; T.vel[i*3+2]-=(1+e)*vn*inz;
+        // sub-grid roughness: decorrelating tangential kick scaled by impact speed
+        const kick=0.35*Math.abs(vn);
+        T.vel[i*3]  +=(Math.random()-0.5)*kick;
+        T.vel[i*3+1]+=(Math.random()-0.5)*kick*0.5;
+        T.vel[i*3+2]+=(Math.random()-0.5)*kick*0.5;
+      }
+      T.vel[i*3]*=(1-muT); T.vel[i*3+1]*=(1-muT); T.vel[i*3+2]*=(1-muT);
+    }
+    T.pos[i*3]=nx; T.pos[i*3+1]=ny; T.pos[i*3+2]=nz;
+  }
+  contactPass(T, T.pr);
+
+  // vessel orientation for rendering
+  T.qA.setFromAxisAngle(AXIS_X, a);
+  T.qB.setFromAxisAngle(AXIS_Z, b);
+  T.qTot.copy(T.qB).multiply(T.qA);
+  T.tvessel.quaternion.copy(T.qTot);
+}
+
+/* fixed-axis double-cone: world-frame dynamics, rotating wall drag */
+function stepCone(dt){
+  const g = 3.2, e = 0.15, muT = 0.45;
+  T.theta += T.omega*dt;
+  T.drum.rotation.y = T.theta;   // lathe local Y == world X after holder rotation
+
+  for (let i=0;i<T.N;i++){
+    T.vel[i*3+1] -= g*dt;
+    // mild air drag for stability
+    T.vel[i*3]*=0.999; T.vel[i*3+1]*=0.999; T.vel[i*3+2]*=0.999;
+    T.pos[i*3]   += T.vel[i*3]*dt;
+    T.pos[i*3+1] += T.vel[i*3+1]*dt;
+    T.pos[i*3+2] += T.vel[i*3+2]*dt;
+
+    let x=T.pos[i*3], y=T.pos[i*3+1], z=T.pos[i*3+2];
+
+    // end caps
+    const xl = T.L - T.pr;
+    if (x> xl){ x= xl; if(T.vel[i*3]>0) T.vel[i*3]*=-e; }
+    if (x<-xl){ x=-xl; if(T.vel[i*3]<0) T.vel[i*3]*=-e; }
+
+    // lateral wall (surface of revolution about x)
+    const r = Math.hypot(y,z);
+    const Rw = drumRadiusAt(x) - T.pr;
+    if (r > Rw && r>1e-6){
+      const ur=y/r, wr=z/r;
+      // surface normal (inward): -(∂f/∂x, ∂f/∂r) with f=r−R(x)
+      let nx = (Math.abs(x)>T.c ? -Math.sign(x)*T.Rprime : 0), nyz = 1;
+      const nl = Math.hypot(nx, nyz); nx/=nl; nyz/=nl;
+      const NX=-nx, NY=-nyz*ur, NZ=-nyz*wr;      // inward-pointing
+      // project back onto surface
+      const pen = r - Rw;
+      x += NX*pen; y += NY*pen; z += NZ*pen;
+      // wall velocity from drum spin ω about +x: v = ω x r → (0, −ω z, ω y)
+      const wvy = -T.omega*z, wvz = T.omega*y;
+      let ux = T.vel[i*3], uy = T.vel[i*3+1]-wvy, uz = T.vel[i*3+2]-wvz;
+      const un = ux*NX+uy*NY+uz*NZ;
+      if (un < 0){ ux -= (1+e)*un*NX; uy -= (1+e)*un*NY; uz -= (1+e)*un*NZ; }
+      ux*=(1-muT); uy*=(1-muT); uz*=(1-muT);     // tangential friction toward wall speed
+      T.vel[i*3]=ux; T.vel[i*3+1]=uy+wvy; T.vel[i*3+2]=uz+wvz;
+    }
+    T.pos[i*3]=x; T.pos[i*3+1]=y; T.pos[i*3+2]=z;
+  }
+  contactPass(T, T.pr);
+}
+
+/* ============== STIRRER MODE ============== */
+const ST = {
+  Rb:0.82, hw:0.92, barLen:0.40, barY:0.075,
+  group:null, bar:null, cross:null, waterTop:null,
+  spin:0, px:0, pz:0,
+  N:600, half:300, pos:null, vel:null, meshA:null, meshB:null
+};
+
+function buildStirrer(){
+  ST.group = new THREE.Group();
+  const glass = new THREE.Mesh(
+    new THREE.CylinderGeometry(ST.Rb+0.04, ST.Rb+0.04, 1.25, 48, 1, true),
+    new THREE.MeshPhysicalMaterial({color:0xAFC4E8, transparent:true, opacity:0.10, roughness:0.15, side:THREE.DoubleSide, depthWrite:false})
+  );
+  glass.position.y = 1.25/2 - 0.02; ST.group.add(glass);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(ST.Rb+0.04, 0.012, 8, 48),
+    new THREE.MeshStandardMaterial({color:0x3A4570}));
+  rim.rotation.x = Math.PI/2; rim.position.y = 1.23; ST.group.add(rim);
+  const bottom = new THREE.Mesh(new THREE.CylinderGeometry(ST.Rb+0.04, ST.Rb+0.04, 0.03, 48),
+    new THREE.MeshPhysicalMaterial({color:0xAFC4E8, transparent:true, opacity:0.18, roughness:0.2}));
+  bottom.position.y = -0.015; ST.group.add(bottom);
+
+  const water = new THREE.Mesh(
+    new THREE.CylinderGeometry(ST.Rb, ST.Rb, ST.hw, 48),
+    new THREE.MeshPhysicalMaterial({color:0x45D6C4, transparent:true, opacity:0.05, roughness:0.1, depthWrite:false})
+  );
+  water.position.y = ST.hw/2; ST.group.add(water);
+  ST.waterTop = new THREE.Mesh(new THREE.CircleGeometry(ST.Rb, 48),
+    new THREE.MeshBasicMaterial({color:0x45D6C4, transparent:true, opacity:0.06, side:THREE.DoubleSide}));
+  ST.waterTop.rotation.x = -Math.PI/2; ST.waterTop.position.y = ST.hw; ST.group.add(ST.waterTop);
+
+  // stir bar: white PTFE pill with violet pivot ring
+  ST.bar = new THREE.Group();
+  const pillMat = new THREE.MeshStandardMaterial({color:0xEDEFF6, roughness:0.35});
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.055,ST.barLen-0.11,16), pillMat);
+  body.rotation.z = Math.PI/2; ST.bar.add(body);
+  for (const s of [-1,1]){
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055,16,12), pillMat);
+    cap.position.x = s*(ST.barLen-0.11)/2; ST.bar.add(cap);
+  }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.012, 8, 20),
+    new THREE.MeshStandardMaterial({color:0x9D8CFF, roughness:0.4}));
+  ring.rotation.x = Math.PI/2; ST.bar.add(ring);
+  ST.bar.position.y = ST.barY; ST.group.add(ST.bar);
+
+  // gantry crosshair beneath the vessel — the commanded (x, y) set-point
+  ST.cross = new THREE.Group();
+  const lineMat = new THREE.LineBasicMaterial({color:0x9D8CFF, transparent:true, opacity:0.8});
+  const mk = (a,b)=>{ const g=new THREE.BufferGeometry().setFromPoints([a,b]); return new THREE.Line(g,lineMat); };
+  ST.cross.add(mk(new THREE.Vector3(-0.16,0,0), new THREE.Vector3(0.16,0,0)));
+  ST.cross.add(mk(new THREE.Vector3(0,0,-0.16), new THREE.Vector3(0,0,0.16)));
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03,16), new THREE.MeshBasicMaterial({color:0x9D8CFF}));
+  dot.rotation.x=-Math.PI/2; ST.cross.add(dot);
+  ST.cross.position.y = -0.06; ST.group.add(ST.cross);
+
+  // rail hints
+  const railMat = new THREE.MeshStandardMaterial({color:0x232B48, roughness:0.8});
+  for (const rz of [-1,1]){
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 0.07), railMat);
+    rail.position.set(0,-0.11, rz*1.05); ST.group.add(rail);
+  }
+  ST.group.position.y = -0.55;
+  scene.add(ST.group);
+}
+
+function initStirrerParticles(N){
+  ST.N=N; ST.half=N>>1;
+  ST.pos=new Float32Array(N*3); ST.vel=new Float32Array(N*3);
+  for (let i=0;i<N;i++){
+    const A = i<ST.half;
+    let x,z;
+    do{ x=(Math.random()*0.9)* (A?-ST.Rb:ST.Rb); z=(Math.random()*2-1)*ST.Rb*0.92; }
+    while (x*x+z*z > (ST.Rb-0.05)*(ST.Rb-0.05));
+    ST.pos[i*3]=x;
+    ST.pos[i*3+1]=0.05+Math.random()*(ST.hw-0.1);
+    ST.pos[i*3+2]=z;
+  }
+  rebuildInstances('stirrer');
+}
+
+function stepStirrer(dt, rate){
+  // commanded set-point from the attractor (or centred baseline)
+  const span = ST.Rb*0.52;
+  const tx = drive.u(0)*span * gainVal;
+  const tz = drive.u(1)*span * gainVal;
+  // first-order gantry response
+  ST.px += (tx-ST.px)*Math.min(1, 3.5*dt);
+  ST.pz += (tz-ST.pz)*Math.min(1, 3.5*dt);
+  ST.spin += 22*dt;
+  ST.bar.position.set(ST.px, ST.barY, ST.pz);
+  ST.bar.rotation.y = ST.spin;
+  ST.cross.position.set(tx, -0.06, tz);
+
+  const G = 1.35, rc=0.14, rc2=rc*rc, A=0.34*G;
+  for (let i=0;i<ST.N;i++){
+    const x=ST.pos[i*3], y=ST.pos[i*3+1], z=ST.pos[i*3+2];
+    const dx=x-ST.px, dz=z-ST.pz;
+    const r2=dx*dx+dz*dz, r=Math.sqrt(r2)+1e-6;
+    const sw = G*r/(r2+rc2);                       // Rankine-style swirl
+    let vx = -sw*dz/r, vz = sw*dx/r;
+    const core = rc2/(r2+rc2);
+    let vy = A*(core-0.33)*(1.15-y/ST.hw);         // up at core, down off-core
+    const yn=y/ST.hw;
+    const vr = 0.22*A*(2*yn-1)*r/(r2+rc2);         // outward near surface, inward near bottom
+    vx += vr*dx/r; vz += vr*dz/r;
+    // small stochastic diffusion
+    vx += (Math.random()-0.5)*0.05; vy += (Math.random()-0.5)*0.05; vz += (Math.random()-0.5)*0.05;
+
+    ST.vel[i*3]  = ST.vel[i*3]*0.7   + vx*0.3;
+    ST.vel[i*3+1]= ST.vel[i*3+1]*0.7 + vy*0.3;
+    ST.vel[i*3+2]= ST.vel[i*3+2]*0.7 + vz*0.3;
+
+    let nx=x+ST.vel[i*3]*dt, ny=y+ST.vel[i*3+1]*dt, nz=z+ST.vel[i*3+2]*dt;
+    const rr=Math.hypot(nx,nz), rmax=ST.Rb-0.035;
+    if (rr>rmax){ nx*=rmax/rr; nz*=rmax/rr; }
+    if (ny<0.03) ny=0.03; if (ny>ST.hw-0.02) ny=ST.hw-0.02;
+    ST.pos[i*3]=nx; ST.pos[i*3+1]=ny; ST.pos[i*3+2]=nz;
+  }
+}
+
+/* ---------------- Lacey mixing index ---------------- */
+function laceyIndex(o, mode){
+  const cells = new Map();
+  let nx,ny,nz, x0,y0,z0, sx,sy,sz;
+  if (mode==='tumbler'){
+    if (T.style==='turbula'){ nx=7;ny=5;nz=5; x0=-T.Lc;y0=-T.Rc;z0=-T.Rc; sx=2*T.Lc/nx; sy=2*T.Rc/ny; sz=2*T.Rc/nz; }
+    else { nx=8;ny=6;nz=6; x0=-T.L;y0=-T.Rmax;z0=-T.Rmax; sx=2*T.L/nx; sy=2*T.Rmax/ny; sz=2*T.Rmax/nz; }
+  }
+  else { nx=6;ny=4;nz=6; x0=-ST.Rb;y0=0;z0=-ST.Rb; sx=2*ST.Rb/nx; sy=ST.hw/ny; sz=2*ST.Rb/nz; }
+  for (let i=0;i<o.N;i++){
+    const cx=Math.min(nx-1,Math.max(0,Math.floor((o.pos[i*3]-x0)/sx)));
+    const cy=Math.min(ny-1,Math.max(0,Math.floor((o.pos[i*3+1]-y0)/sy)));
+    const cz=Math.min(nz-1,Math.max(0,Math.floor((o.pos[i*3+2]-z0)/sz)));
+    const k=cx+nx*(cy+ny*cz);
+    let c=cells.get(k); if(!c){c=[0,0];cells.set(k,c);}
+    c[0]++; if(i<o.half)c[1]++;
+  }
+  let ntot=0, nA=0, used=[];
+  for (const c of cells.values()) if (c[0]>=4){ used.push(c); ntot+=c[0]; nA+=c[1]; }
+  if (used.length<3 || ntot===0) return 0;
+  const pbar=nA/ntot;
+  let s2=0, wsum=0, nbar=0;
+  for (const c of used){ const p=c[1]/c[0]; s2+=c[0]*(p-pbar)*(p-pbar); wsum+=c[0]; nbar+=c[0]; }
+  s2/=wsum; nbar/=used.length;
+  const s0=pbar*(1-pbar), sr=s0/nbar;
+  if (s0-sr<=0) return 1;
+  return Math.max(0, Math.min(1, (s0-s2)/(s0-sr)));
+}
+
+/* ---------------- 2D panels ---------------- */
+const atCv=document.getElementById('attractor'), atCx=atCv.getContext('2d');
+const spCv=document.getElementById('spark'), spCx=spCv.getContext('2d');
+const mixHist=[];
+
+function drawAttractor(){
+  const w=atCv.width, h=atCv.height;
+  atCx.fillStyle='rgba(14,18,32,0.28)'; atCx.fillRect(0,0,w,h);
+  atCx.strokeStyle='#232B48'; atCx.lineWidth=1;
+  atCx.strokeRect(0.5,0.5,w-1,h-1);
+  const tr=drive.trail;
+  if(tr.length>2){
+    atCx.beginPath();
+    for(let i=0;i<tr.length;i++){
+      const x=(tr[i][0]*0.46+0.5)*w, y=(0.5-tr[i][1]*0.42)*h;
+      i?atCx.lineTo(x,y):atCx.moveTo(x,y);
+    }
+    atCx.strokeStyle='rgba(157,140,255,0.85)'; atCx.lineWidth=1.4; atCx.stroke();
+    const p=tr[tr.length-1];
+    atCx.beginPath();
+    atCx.arc((p[0]*0.46+0.5)*w,(0.5-p[1]*0.42)*h,4.5,0,7);
+    atCx.fillStyle='#9D8CFF'; atCx.fill();
+  }
+  atCx.fillStyle='#5A6280'; atCx.font='18px IBM Plex Mono';
+  atCx.fillText(SYSTEMS[drive.key].name+'  (x–y, normalised)', 12, h-12);
+}
+
+function drawSpark(){
+  const w=spCv.width, h=spCv.height;
+  spCx.clearRect(0,0,w,h);
+  spCx.strokeStyle='#232B48';
+  for (const yv of [0,0.5,1]){
+    const y=h-6-yv*(h-14);
+    spCx.beginPath(); spCx.moveTo(0,y); spCx.lineTo(w,y); spCx.stroke();
+  }
+  if (mixHist.length>1){
+    spCx.beginPath();
+    const n=mixHist.length, span=Math.max(240,n);
+    for(let i=0;i<n;i++){
+      const x=w*i/(span-1), y=h-6-mixHist[i]*(h-14);
+      i?spCx.lineTo(x,y):spCx.moveTo(x,y);
+    }
+    spCx.strokeStyle='#45D6C4'; spCx.lineWidth=2.4; spCx.stroke();
+  }
+}
+
+/* ---------------- UI ---------------- */
+const $=(id)=>document.getElementById(id);
+let MODE='tumbler', running=true, simTime=0, gainVal=1, rateVal=1, mixTimer=0;
+let laceyNow=0;
+
+const sysList=$('sysList');
+for (const key in SYSTEMS){
+  const b=document.createElement('button');
+  b.textContent=SYSTEMS[key].name;
+  b.dataset.key=key;
+  if (SYSTEMS[key].base) b.classList.add('base');
+  if (key==='rossler') b.classList.add('on');
+  b.onclick=()=>{ selectSystem(key); };
+  sysList.appendChild(b);
+}
+function selectSystem(key){
+  drive.reset(key);
+  for (const b of sysList.children) b.classList.toggle('on', b.dataset.key===key);
+  $('eqBox').textContent = SYSTEMS[key].eq;
+  resetMixture();
+  updateCaption();
+}
+
+function setVessel(style){
+  if (T.style===style && MODE==='tumbler') { /* still refresh visuals */ }
+  T.style = style;
+  $('vesselCone').classList.toggle('on', style==='cone');
+  $('vesselTurb').classList.toggle('on', style==='turbula');
+  T.coneAsm.visible = MODE==='tumbler' && style==='cone';
+  T.turbAsm.visible = MODE==='tumbler' && style==='turbula';
+  T.alpha=0; T.beta=0; T.pw=[0,0,0];
+  T.qTot.identity(); if (T.tvessel) T.tvessel.quaternion.identity();
+  resetMixture();
+  updateCaption();
+}
+$('vesselCone').onclick=()=>setVessel('cone');
+$('vesselTurb').onclick=()=>setVessel('turbula');
+
+function updateCaption(){
+  const S=SYSTEMS[drive.key];
+  const drvName = S.base?'baseline constant-speed drive':S.name+' attractor';
+  let cap;
+  if (MODE==='tumbler' && T.style==='cone')
+    cap = `Fixed-axis (static) double-cone tumbler mixing of a binary granular charge (${T.N} particles, axial side-by-side loading). Drum angular velocity about a single horizontal revolute axis is modulated as ω(t) = ω₀·x̂(t), where x̂ is the normalised first state of the ${drvName} integrated by RK4. Mixing quality is quantified by the Lacey index over an 8×6×6 Eulerian grid.`;
+  else if (MODE==='tumbler')
+    cap = `Turbula-type 3D tumbler mixing of a binary granular charge (${T.N} particles). The cylindrical vessel follows dual-axis inversion kinematics R(t) = Rz(β)·Rx(α), with β = β₀ sin 2α approximating the multi-revolute-joint motion; the primary spin rate is modulated as α̇(t) = ω₀·x̂(t) of the ${drvName}. Dynamics are integrated in the vessel body frame with rotated gravity and centrifugal, Euler and Coriolis pseudo-forces. Lacey index over a 7×5×5 grid.`;
+  else
+    cap = `Position-controlled magnetic stirring of two tracer populations (${ST.N} tracers, initially segregated). The stir-bar vortex centre follows the commanded set-point p(t) = s·(x̂, ŷ)(t) of the ${S.base?'baseline fixed-centre drive':S.name+' attractor'}, reproducing the relative beaker–bar kinematics of a Cartesian-gantry stirrer; the flow is a Rankine-type swirl with secondary axial circulation. Lacey index computed on a 6×4×6 grid.`;
+  $('capText').textContent = cap;
+  $('drvLabel').textContent = MODE!=='tumbler' ? 'Bar set-point' : (T.style==='turbula' ? 'Spin rate α̇' : 'Drum speed ω');
+}
+
+$('gain').oninput=e=>{ gainVal=+e.target.value; $('gainOut').textContent=gainVal.toFixed(2); };
+$('rate').oninput=e=>{ rateVal=+e.target.value; $('rateOut').textContent=rateVal.toFixed(1)+'×'; };
+$('np').oninput=e=>{
+  const n=+e.target.value; $('npOut').textContent=n;
+  if (MODE==='tumbler') initTumblerParticles(n); else initStirrerParticles(n);
+  $('npVal').textContent=n; resetStats();
+};
+$('runBtn').onclick=()=>{ running=!running; $('runBtn').textContent=running?'Pause':'Run'; $('runBtn').classList.toggle('paused',!running); };
+$('resetBtn').onclick=()=>{ resetMixture(); };
+$('snapBtn').onclick=()=>{
+  renderer.render(scene,camera);
+  const a=document.createElement('a');
+  const tag = MODE==='tumbler' ? (T.style==='turbula'?'turbula':'doublecone') : 'stirrer';
+  a.download=`chaotic-mixing-${tag}-${SYSTEMS[drive.key].name.toLowerCase()}-${Math.round(simTime)}s.png`;
+  a.href=renderer.domElement.toDataURL('image/png');
+  a.click();
+};
+$('tabTumbler').onclick=()=>setMode('tumbler');
+$('tabStirrer').onclick=()=>setMode('stirrer');
+
+function setMode(m){
+  if (MODE===m) return;
+  MODE=m;
+  $('tabTumbler').classList.toggle('on',m==='tumbler');
+  $('tabStirrer').classList.toggle('on',m==='stirrer');
+  $('tabTumbler').setAttribute('aria-selected',m==='tumbler');
+  $('tabStirrer').setAttribute('aria-selected',m==='stirrer');
+  T.group.visible = m==='tumbler';
+  T.coneAsm.visible = m==='tumbler' && T.style==='cone';
+  T.turbAsm.visible = m==='tumbler' && T.style==='turbula';
+  ST.group.visible = m==='stirrer';
+  $('vesselSec').style.display = m==='tumbler' ? '' : 'none';
+  if (m==='tumbler'){ if(T.meshA)T.meshA.visible=T.meshB.visible=true; if(ST.meshA)ST.meshA.visible=ST.meshB.visible=false; orbit.target.set(0,0.15,0); orbit.dist=4.3; }
+  else { if(ST.meshA)ST.meshA.visible=ST.meshB.visible=true; if(T.meshA)T.meshA.visible=T.meshB.visible=false; orbit.target.set(0,0.05,0); orbit.dist=3.6; }
+  resetMixture();
+  $('npVal').textContent = (m==='tumbler'?T.N:ST.N);
+  updateCaption();
+}
+
+function resetStats(){ simTime=0; mixTimer=0; mixHist.length=0; laceyNow=0; }
+function resetMixture(){
+  drive.reset(drive.key);
+  if (MODE==='tumbler'){
+    T.theta=0; T.alpha=0; T.beta=0; T.pw=[0,0,0];
+    T.qTot.identity(); if (T.tvessel) T.tvessel.quaternion.identity();
+    initTumblerParticles(T.N);
+  }
+  else initStirrerParticles(ST.N);
+  resetStats();
+}
+
+/* camera interaction */
+let dragging=false,lx=0,ly=0,pinch=0;
+const cvEl=renderer.domElement;
+cvEl.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;cvEl.setPointerCapture(e.pointerId);});
+cvEl.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  orbit.theta-=(e.clientX-lx)*0.006;
+  orbit.phi=Math.min(2.6,Math.max(0.35,orbit.phi-(e.clientY-ly)*0.006));
+  lx=e.clientX;ly=e.clientY;
+});
+cvEl.addEventListener('pointerup',()=>dragging=false);
+cvEl.addEventListener('wheel',e=>{e.preventDefault();orbit.dist=Math.min(10,Math.max(1.8,orbit.dist*(1+Math.sign(e.deltaY)*0.08)));},{passive:false});
+cvEl.addEventListener('touchmove',e=>{
+  if(e.touches.length===2){
+    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    if(pinch) orbit.dist=Math.min(10,Math.max(1.8,orbit.dist*pinch/d));
+    pinch=d;
+  }
+},{passive:true});
+cvEl.addEventListener('touchend',()=>pinch=0);
+
+/* resize */
+function resize(){
+  const w=glHost.clientWidth,h=glHost.clientHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+addEventListener('resize',resize);
+
+/* ---------------- boot & loop ---------------- */
+buildTumbler(); buildStirrer();
+T.coneAsm.visible=false; T.turbAsm.visible=true;
+ST.group.visible=false;
+initTumblerParticles(420); initStirrerParticles(600);
+ST.meshA.visible=ST.meshB.visible=false;
+drive.reset('rossler');
+$('eqBox').textContent=SYSTEMS.rossler.eq;
+updateCaption(); resize(); applyCam();
+
+let last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const dtReal=Math.min(0.05,(now-last)/1000); last=now;
+
+  if (running){
+    drive.step(rateVal);
+    const dt=1/120, sub=Math.max(1,Math.round(dtReal/dt));
+    for (let k=0;k<Math.min(sub,3);k++){
+      if (MODE==='tumbler'){
+        const u=drive.u(0);
+        const w0 = T.style==='turbula' ? 2.4 : 5.2;   // Turbula kept in the tumbling Froude regime
+        T.omega = w0*gainVal*(SYSTEMS[drive.key].base ? 1 : u);
+        stepTumbler(dt);
+      } else stepStirrer(dt, rateVal);
+      simTime+=dt;
+    }
+    mixTimer+=dtReal;
+    if (mixTimer>0.5){
+      mixTimer=0;
+      laceyNow=laceyIndex(MODE==='tumbler'?T:ST, MODE);
+      mixHist.push(laceyNow);
+      if (mixHist.length>480) mixHist.shift();
+    }
+  }
+
+  pushInstances(MODE==='tumbler'?T:ST);
+  applyCam();
+  renderer.render(scene,camera);
+  drawAttractor(); drawSpark();
+
+  $('laceyVal').textContent=laceyNow.toFixed(3);
+  $('timeVal').textContent=simTime.toFixed(1)+' s';
+  if (MODE==='tumbler'){
+    $('drvVal').textContent=T.omega.toFixed(2)+' rad/s';
+    $('feedVal').textContent='u = '+drive.u(0).toFixed(2);
+  } else {
+    $('drvVal').textContent='('+ST.px.toFixed(2)+', '+ST.pz.toFixed(2)+')';
+    $('feedVal').textContent='u = ('+drive.u(0).toFixed(2)+', '+drive.u(1).toFixed(2)+')';
+  }
+}
+requestAnimationFrame(loop);
+
+/* PWA */
+if ('serviceWorker' in navigator){
+  addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
